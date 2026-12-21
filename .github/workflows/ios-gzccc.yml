@@ -1,0 +1,46 @@
+name: Build iOS GZCCC
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  IOS_BUILD_NUMBER: ${{ github.run_number }}
+
+jobs:
+  build:
+    runs-on: macos-26-intel
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.1'
+          channel: stable
+          cache: true
+      - name: Overlay GZCCC source
+        run: |
+          unzip -o -q gzccc-src.zip
+          ls -l lib/data/yjw_api.dart lib/data/yjw_schedule_api.dart
+      - name: Build unsigned IPA
+        run: |
+          xcodebuild -version
+          flutter pub get
+          flutter build ios --release --no-codesign --no-pub --build-number="$IOS_BUILD_NUMBER"
+          python3 -I -X utf8 tool/ios_package.py standard "$IOS_BUILD_NUMBER"
+          ls -l build/ios-release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ios-standard-gzccc
+          path: build/ios-release/*.ipa
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
